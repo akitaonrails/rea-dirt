@@ -20,7 +20,7 @@ source. Add a row before bundling anything new.
 
 | Component | Licence | Source |
 | --- | --- | --- |
-| DXVK 3.1.1 (`linux/d3d9.dll`, 32-bit, and `linux/dxvk-LICENSE`) | Zlib | https://github.com/doitsujin/dxvk/tree/v3.1.1; archive and licence pinned by SHA-256 in `packaging/third-party.txt` |
+| DXVK 3.2 (`linux/d3d9.dll`, 32-bit, and `linux/dxvk-LICENSE`) | Zlib | https://github.com/doitsujin/dxvk/tree/v3.2; archive and licence pinned by SHA-256 in `packaging/third-party.txt` |
 | `rea-play.sh` (`linux/rea-play.sh`, the Linux helper's library, from the SDK) | MIT OR Apache-2.0 | https://github.com/akitaonrails/rea-launcher-sdk |
 | Wine 11.20 (amd64 WoW64), Kron4ek's build of the unmodified WineHQ sources, in the AppImage; licence and source notes inside it | LGPL-2.1-or-later | https://dl.winehq.org/wine/source/11.x/wine-11.20.tar.xz, build scripts https://github.com/Kron4ek/Wine-Builds; pinned in the SDK's `packaging/appimage/tools.pins` |
 | AppImage type2 runtime 20251108 (added by `appimagetool` 1.9.1) | MIT | https://github.com/AppImage/type2-runtime |

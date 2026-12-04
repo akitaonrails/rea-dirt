@@ -81,7 +81,7 @@ entry, and every change that still needs a real-game check a line in
   XML: corrected 8/12-core worker maps and restrictions (the community
   CMCR-DiRT-MTFix has no licence: nothing is vendored from it), never the
   broken 6-core map.
-- **Renderer, input:** Direct3D 9 (DXVK 3.1.1 bundled for Linux, loaded
+- **Renderer, input:** Direct3D 9 (DXVK 3.2 bundled for Linux, loaded
   through `d3d9=n,b` and DiRT.exe's per-exe Wine override), native
   XInput: no controller layer and no enable toggle.
 - **Files the game writes:** `hardwaresettings/` in the runtime copy (the

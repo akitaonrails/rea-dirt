@@ -192,6 +192,7 @@ impl Window {
     }
 
     /// The window was asked to close; true to let it.
+    #[cfg_attr(not(windows), allow(dead_code))]
     pub fn close_requested(&mut self) -> bool {
         if !self.downloading() {
             return true;
