@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## v0.3.7 - 2026-12-04
+
 ### Changed
 
 - Updated bundled Linux DXVK (`x32/d3d9.dll`) from `v3.1.1` to `v3.2` ([#2](https://github.com/akitaonrails/rea-dirt/issues/2)).
