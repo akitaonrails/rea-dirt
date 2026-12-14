@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## v0.3.8 - 2026-12-14
+
 ### Changed
 
 - Updated bundled Linux DXVK (`x32/d3d9.dll`) from `v3.2` to `v3.2.1`, a bug-fix release (a D3D9 regression that broke some games' launchers, a shader-compiler lock-up, a Turnip crash workaround) ([#3](https://github.com/akitaonrails/rea-dirt/issues/3)). Linux runtimes made with v3.2 get the new `d3d9.dll` at the next start.
