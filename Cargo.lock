@@ -435,7 +435,7 @@ dependencies = [
 
 [[package]]
 name = "dirt-launcher"
-version = "0.3.8"
+version = "0.3.9"
 dependencies = [
  "cab",
  "quick-xml",
