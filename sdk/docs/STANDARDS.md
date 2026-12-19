@@ -8,7 +8,8 @@ by `launcher-ci`, input `conformance`, on by default) tests a launcher
 against the rules below that can be read from its files: golden snapshots,
 the SDK's audience and instance guard, a draft for every fix of our own,
 the README outline, AGENTS.md, SDK pins, lld, the option tests, the quit
-paths in `RUNTIME_NOTES.md`, the issue forms, DRM exceptions.
+paths in `RUNTIME_NOTES.md`, the issue forms, DRM exceptions, innoextract's
+pins and credit.
 `launcher-check --explain RULE` gives the reason and the fix. Run it before
 every commit and before a release; an error blocks both. An exception is
 an owner decision, recorded as a line `rule: reason` in the launcher's
@@ -149,7 +150,8 @@ that: if a step could be done by the launcher, the launcher does it.
   bundled or fetched by the launcher (`docs/playbooks/community-components.md`),
   configuration is generated, optional packs download with one button.
 - **Self-contained.** The player installs the package and points it at the
-  game. No third-party patchers, winetricks commands typed by hand, DLL
+  game (or at the game's installer: the launcher unpacks it with the bundled
+  innoextract and never runs it, `docs/playbooks/installers.md`). No third-party patchers, winetricks commands typed by hand, DLL
   overrides, compatibility modes, codec packs or registry edits.
 - **Windows first, easy on Linux.** A Windows build that also runs under
   Proton or Wine with nothing extra, plus an AppImage with a portable Wine
@@ -200,15 +202,30 @@ that: if a step could be done by the launcher, the launcher does it.
   (whichever exist for the game).
   An unknown build is refused with its SHA-256 and a link to the issue
   template so players can report it.
-- **No admin rights.** Prefer HKCU or the VirtualStore; no system-wide
-  installs.
+- **No admin rights.** No system-wide installs, and the launcher writes
+  only HKCU. Never count on the HKCU VirtualStore: the game sees it only
+  while UAC registry virtualization is on for its process, which Windows
+  doesn't promise (CMR1 crashed on a player's Windows 11,
+  rea-colin-mcrae#6). A game that reads HKLM gets its key from HKCU
+  through the close hook DLL's `REA_REGISTRY` redirect; the launcher
+  reads every value back (`reg::write_verified`) and Play and `--check`
+  stop with the reason when the game wouldn't see them
+  (`docs/playbooks/new-launcher.md`, "Registry"; `launcher-check` rule
+  `virtual-store`).
 - **Native launchers** (the game runs natively or in an emulator we ship,
-  like Screamer in DOSBox) skip the Wine-only rules: Proton, DLL overrides,
-  winebus, `wine-test` for i686. They ship native Windows and Linux builds,
-  run their Windows-target tests with `scripts/wine-test --target
-  x86_64-pc-windows-gnu`, and build the emulator from a pinned commit with a
-  corresponding-source archive for GPL code. A game with a native Linux
-  port (DiRT Rally) follows the native-Linux recipe in
+  like Screamer in DOSBox and Rad Mobile in MAME) skip the Wine-only rules:
+  Proton, DLL overrides, winebus, `wine-test` for i686. They ship native
+  Windows and Linux builds, run their Windows-target tests with
+  `scripts/wine-test --target x86_64-pc-windows-gnu`, and build the
+  emulator from a pinned commit, patched by one regenerated patch file,
+  with a corresponding-source archive for GPL code. The emulator dies with
+  the launcher: start it with `rea_launcher_native::child::spawn_tied`
+  (Screamer doesn't yet; a killed launcher orphans DOSBox), or, when a run
+  is several processes in gamescope (the TeknoParrot hubs), with
+  `group::Group` and `supervise::run` (feature `group`): tied, tagged,
+  stopped politely, nothing left. An arcade
+  game on MAME follows `docs/playbooks/arcade-mame.md`. A game with a
+  native Linux port (DiRT Rally) follows the native-Linux recipe in
   `docs/playbooks/new-launcher.md` ("Patterns").
 - **Old-game trouble spots** to check for every game (skip what doesn't
   apply to its runtime, and say so): timers and frame
@@ -293,10 +310,13 @@ that: if a step could be done by the launcher, the launcher does it.
 ## Code
 
 - Rust for our code (see "Rust first"); edition 2024. `unsafe` and Win32 FFI only inside
-  `rea-launcher-win32`, one narrow `win32.rs` module, or a small hook crate
-  at an FFI boundary the launcher doesn't own: a DLL injected into the game
-  (CMR4's close hook) or a library linked into a third-party engine
-  (Screamer's hooks in DOSBox).
+  `rea-launcher-win32`, `rea-launcher-native` (SDL, process ties, later
+  the MAME bridge's mmap), one narrow `win32.rs` module, or a small hook
+  crate at an FFI boundary the launcher doesn't own: a DLL injected into
+  the game (CMR4's close hook) or a library linked into a third-party
+  engine (Screamer's hooks in DOSBox). In `rea-launcher-native` every
+  `unsafe` block sits inside a safe type that is tested on Linux and under
+  `scripts/wine-test --target x86_64-pc-windows-gnu`.
 - General solutions first: find the one place a whole class of cases goes
   through and fix it there.
 - Use the SDK for everything it covers. Never copy SDK code into a launcher;
@@ -343,6 +363,24 @@ these rules are firm:
   `THIRD_PARTY.md` (file, author, licence, source URL), and show the credit
   in the window when the licence asks for attribution. Resize to what the
   window needs (JPEG, a few hundred KB at most).
+- **Three sanctioned looks.** The SDK window (`rea-launcher-ui`) for most
+  launchers; the **arcade list menu** of an emulator wrapper
+  (rea-rad-mobile, after Wanszai's front ends): full screen, pad first,
+  one list of rows with `◀ value ▶`; and the **hub**
+  (`rea_launcher_ui::hub`) of a launcher for a series of arcade games
+  (the TeknoParrot launchers): full screen, pad first, a hero picture and
+  a row of game tiles, laid out for 720 lines and zoomed to the window,
+  settings rows `◀ value ▶` from the option table. A hub launcher brings
+  its colours (`HubTheme`, with its `contrast_problems` test), its brand
+  shield and title, its art and its words; the layout, fonts (embedded
+  Barlow) and behaviour are the SDK's. The rules below apply to all three
+  (contrast test, 13/11 pt, a focus ring, mouse, keyboard and pad). Until
+  the list menu exists in `rea-launcher-ui`, its launcher meets the
+  `egui_kittest` rule by testing the menu model on the host (its items,
+  actions and values, option by option); that is a waiver the owner
+  records in `.rea-check-waivers`, never a silent gap. A hub launcher
+  tests its window with `hub::testing` (every control fits at 1280×720
+  and 1280×800, pad navigation, golden AccessKit dumps).
 - **Accessibility comes first.**
   - Text and controls meet WCAG AA contrast; each launcher keeps a test of
     its palette (`Palette::contrast_problems`).
@@ -384,6 +422,25 @@ these rules are firm:
   `--help`, every flag, bad values and their messages. When the window
   code only builds for Windows, the GUI tests run under `scripts/wine-test`
   (the harness works there, headless).
+
+## Wheels and force feedback
+
+Every racing launcher, by who owns the wheel:
+
+- **The launcher owns it** (an emulator wrapper feeding the emulator's
+  input): follow `docs/playbooks/wheels-and-ffb.md` with the SDK's
+  `rea_launcher::wheel`, `rea_launcher::ffb` and
+  `rea_launcher_native::sdl`. The known-wheel table, a steering lock that
+  defaults to the original hardware's (270° for an arcade cabinet), pedals
+  found by where they rest plus a setup wizard, a test that checks the
+  *direction* of the force ("from the west"), the keepalive, a pad
+  fallback while the wheel is unplugged, and an input monitor (steering,
+  pedals, force) in the window.
+- **The game owns it** (a PC game reading DirectInput or XInput under
+  Wine): document the wheel status in `docs/RUNTIME_NOTES.md` (models
+  tested, force feedback under Wine/Proton, which winebus path), and have
+  the launcher's device diagnostics flag twin HID collections and spare
+  interfaces.
 
 ## Clean exit, single instance
 
@@ -462,6 +519,14 @@ player's Windows, Quiver feedback 2026-11-04):
   get version information too. Rule `exe-resources`.
 - **Not packed or obfuscated**, no network access beyond the pinned
   downloads the player asks for, and the README's SmartScreen sentence.
+- **Ship only the third-party binaries the games load.** A hub that bundles
+  a loader with injectors for many arcade boards (windowsarcadeloader) builds
+  and ships only the payloads and profile trees its own games use, each named
+  in the package allowlist. Dozens of fresh, unsigned injectors in one zip
+  got Initial D 0.7.2 and Sega 0.8.2 deleted by Microsoft Defender as
+  Trojan:Win32/Suschil!rfn (initial-d#38, sega#12). The README tells players
+  how to check the download (SHA-256, `gh attestation verify`). Rule
+  `wal-payloads`.
 - Code signing, when the owner has a certificate, comes on top of these;
   it doesn't replace them.
 
@@ -524,7 +589,9 @@ What this family learned, bug by bug:
   error offsets; old formats from every earlier release.
 - **Fakes at the boundary, not mocks of our own code:** a fake HTTP server for
   downloads, fake `wine`/`gamescope`/`cargo` on `PATH` for shell tests,
-  synthetic PE/LE images for patches, temp folders for file sync.
+  synthetic PE/LE images for patches, temp folders for file sync, fake
+  uinput devices (a force-feedback wheel that logs every effect, a pad)
+  for input code, and synthetic device states for the pure wheel logic.
 - **Shell is tested too**, under dash and busybox as well as bash, with
   globbing and quoting cases (`*` in a value, an apostrophe in a path).
 - **Measure, then aim.** Run `cargo llvm-cov` now and then to find untested
@@ -562,7 +629,13 @@ an SDK **Migration** item, never be regenerated blindly.
   `DISPLAY`/`WAYLAND_DISPLAY` for Wine runs, switch Wine's crash dialog off
   in a private test prefix (`scripts/wine-test` does both), and run the real
   game in a headless compositor (`gamescope --backend headless`) with a
-  PipeWire null sink. Prefer evidence that needs no eyes: logs, exit codes,
+  private PipeWire null sink from `sdk/scripts/private-audio.sh` (source
+  it; `privaudio_stop` at the end). Never start PipeWire or run a bare
+  `pactl` yourself: a container such as the gaming distrobox inherits the
+  host's `PULSE_SERVER` and shares `/run/user/<uid>`, and a probe's
+  `pactl set-default-sink` muted the owner's desktop three times
+  (2026-12-14). Check the host's sinks and default output are unchanged
+  after a run. Prefer evidence that needs no eyes: logs, exit codes,
   the process table, files written, headless screenshots
   (`gamescope --backend headless` + a capture) the user can look at later.
 - **Visible when it matters — and announced.** Open a window only when the
@@ -585,7 +658,8 @@ an SDK **Migration** item, never be regenerated blindly.
     *inside* it and a supervisor that waits for the actual game process —
     never `timeout` around `distrobox enter`, never a live launcher piped
     into `head`: killing the outer wrapper orphans Wine children;
-  - headless (`gamescope --backend headless`), a private PipeWire null sink,
+  - headless (`gamescope --backend headless`), a private PipeWire null sink
+    (`sdk/scripts/private-audio.sh`, never a hand-started PipeWire),
     a throwaway Wine prefix under `.work/`;
   - record each task-started PID (name, start time, parent, container);
     after the run, check the process table by name **and** by command
@@ -616,6 +690,14 @@ an SDK **Migration** item, never be regenerated blindly.
 - **The real game stays outside the repository** and outside ordinary host
   tests. Env-gated tests (`<GAME>_GAME_DIR=... cargo test -- --ignored`)
   may use it.
+- **Shared bugs belong in the SDK, not isolated in one launcher.** Whenever a
+  bug is fixed in one launcher or emulator hub, audit sibling `rea-*`
+  repositories for the same pattern (path resolution, Wine/winebus setup,
+  gamescope wrapping, wheel/pedal/pad handling, PE editing, bundled loader
+  patches). If the root cause applies beyond a single game's engine, put the
+  fix in `rea-launcher-sdk` (plus a `scripts/launcher-check` rule whenever
+  files can reveal the mistake), bump the affected launchers, and apply
+  shared loader patches across every affected sibling repo.
 
 ## Repository shape
 

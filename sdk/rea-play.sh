@@ -23,7 +23,7 @@
 #   REA_GAMESCOPE_HEADLESS  1: gamescope --backend headless (no window on
 #                        the desktop; real-game tests)
 
-REA_SDK_VERSION=0.4.3
+REA_SDK_VERSION=0.16.0
 
 # --- configuration -------------------------------------------------------------
 # Every configuration variable the library reads. Sourcing unsets them, so
@@ -43,6 +43,10 @@ REA_DIRECT_NOTE REA_TEST REA_SYSFS REA_ICD_DIRS REA_NV_LIB_CHECK
 REA_GAMESCOPE_CHECK REA_LAUNCH_CMD REA_PROC REA_INITED REA_ORIGINAL_WORDS
 REA_FUNCTIONS_ONLY REA_PLAY_HERE REA_HELPER_KEYS REA_FLAG_SWITCHES REA_ONE_RUN
 REA_LOOK_KEY REA_LOOK_SIZES REA_GAME_PREFIX REA_GAMESCOPE_HEADLESS'
+# A test that exports the headless seam instead of setting it after sourcing
+# would silently get gamescope's real backend (DRM on a bare session): say so.
+[ -z "${REA_GAMESCOPE_HEADLESS:-}" ] ||
+  echo "rea-play: REA_GAMESCOPE_HEADLESS from the environment is ignored; a test sets it, with REA_TEST=1, after sourcing this file (README \"Tests\")" >&2
 # shellcheck disable=SC2086
 unset $REA_CONFIG_VARS 2>/dev/null || true
 
@@ -50,6 +54,11 @@ unset $REA_CONFIG_VARS 2>/dev/null || true
 rea_defaults() {
   : "${REA_APP:=}"                  # state folder name, e.g. cmr3-launcher
   : "${REA_MODE:=wine}"             # wine | native
+  # The Linux data folder, for Windows programs under Wine (Wine drops
+  # HOME and XDG_DATA_HOME): the in-game wheel layer finds the shared
+  # wheel.ini the Linux hubs write there (HubPaths::shared_wheel_files).
+  : "${REA_HOST_DATA_HOME:=${XDG_DATA_HOME:-$HOME/.local/share}}"
+  export REA_HOST_DATA_HOME
   : "${REA_EXE:=}"                  # the launcher program (found when empty)
   : "${REA_EXE_NAME:=}"             # its file name, e.g. CMR3Launcher.exe
   : "${REA_EXE_HINT:=REA_EXE}"      # the variable a player sets, for messages
@@ -122,6 +131,20 @@ rea_run() {
   set -- $REA_RUN "$@"
   rea_glob
   "$@"
+}
+
+# rea_version_line: the first line of play.log and settings.log, saying
+# which helper, launcher and Wine wrote them (a report of an old AppImage's
+# Wine crash named a newer version, OutRun #2). Wine's version only when it
+# runs directly (the AppImage, a host Wine): through a wrapper (REA_RUN,
+# a distrobox) asking would start the wrapper.
+rea_version_line() {
+  _rea_wv=
+  if [ "$REA_MODE" = wine ] && [ -z "${REA_RUN:-}" ] && command -v wine > /dev/null 2>&1; then
+    _rea_wv=$(wine --version 2> /dev/null | head -n 1)
+  fi
+  printf 'rea-play %s, %s, wine %s, %s\n' "$REA_SDK_VERSION" "${REA_EXE##*/}" \
+    "${_rea_wv:-unknown}" "$(date -u +%Y-%m-%dT%H:%M:%SZ)"
 }
 
 REA_WINEBUS_KEY='HKLM\System\CurrentControlSet\Services\winebus'
@@ -455,8 +478,9 @@ rea_nvidia_present() {
 #   memory than another): DRI_PRIME=1.
 rea_gpu_env() {
   _rea_sys=$(rea_seam REA_SYSFS); _rea_sys=${_rea_sys:-/sys}
+  _rea_caller_gpu=${DRI_PRIME:-}${__NV_PRIME_RENDER_OFFLOAD:-}${__GLX_VENDOR_LIBRARY_NAME:-}${LIBGL_ALWAYS_SOFTWARE:-}${__VK_LAYER_NV_optimus:-}
   if [ "$REA_GPU_ICD_PIN" = 1 ]; then
-    [ -n "${VK_DRIVER_FILES:-}${VK_ICD_FILENAMES:-}${DRI_PRIME:-}${__NV_PRIME_RENDER_OFFLOAD:-}" ] && return 0
+    [ -n "${VK_DRIVER_FILES:-}${VK_ICD_FILENAMES:-}$_rea_caller_gpu" ] && return 0
     _rea_nv= _rea_others=
     _rea_dirs=$(rea_seam REA_ICD_DIRS)
     rea_noglob
@@ -477,7 +501,7 @@ rea_gpu_env() {
       return 0
     fi
   else
-    [ -n "${DRI_PRIME:-}${__NV_PRIME_RENDER_OFFLOAD:-}" ] && return 0
+    [ -n "$_rea_caller_gpu" ] && return 0
   fi
   _rea_n=0 _rea_nvdrv= _rea_boot= _rea_boot_vram=0 _rea_other_vram=0
   for _rea_d in "$_rea_sys"/class/drm/card*; do
@@ -798,7 +822,8 @@ rea_launch() {
     set -- $REA_RUN env ${REA_GPU:-} "$@"
   fi
   rea_glob
-  setsid "$@" > "$REA_STATE/play.log" 2>&1 < /dev/null &
+  rea_version_line > "$REA_STATE/play.log"
+  setsid "$@" >> "$REA_STATE/play.log" 2>&1 < /dev/null &
   REA_PID=$!
   # No record possible (it already ended, or no /proc): still a started
   # game, not a failure.
@@ -905,7 +930,8 @@ rea_settings() {
   set -- $_rea_sdl "$@"
   IFS=$_rea_ifs
   rea_glob
-  rea_run env "$@" 2>"$REA_STATE/settings.log"
+  rea_version_line > "$REA_STATE/settings.log"
+  rea_run env "$@" 2>>"$REA_STATE/settings.log"
   _rea_rc=$?
   # Exit 5 (REA_EXIT_RUNNING; older launchers used 3, which also means a
   # plain close) is "another launcher holds this prefix": the prefix's

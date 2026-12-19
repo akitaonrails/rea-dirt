@@ -2,6 +2,18 @@
 
 ## Unreleased
 
+### Changed
+
+- Updated `rea-launcher-sdk` to `v0.16.0`.
+
+### Fixed
+
+- Resolved `Documents\Codemasters\DiRT\hardwaresettings\hardware_settings_config.xml`
+  through Windows Known Folders (`FOLDERID_Documents` / `CSIDL_PERSONAL`)
+  instead of `%USERPROFILE%\Documents`, so Windows 11 PCs with OneDrive Known
+  Folder Move (`%USERPROFILE%\OneDrive\Documents`) read and write the same
+  configuration file as `DiRT.exe`.
+
 ## v0.3.8 - 2026-12-14
 
 ### Changed

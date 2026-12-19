@@ -531,10 +531,8 @@ pub fn configure_runtime(
 }
 
 pub fn user_config_path() -> PathBuf {
-    std::env::var_os("USERPROFILE")
-        .map(PathBuf::from)
-        .unwrap_or_else(std::env::temp_dir)
-        .join("Documents")
+    rea_launcher_win32::known_folder::documents()
+        .unwrap_or_else(|| std::env::temp_dir().join("Documents"))
         .join("Codemasters")
         .join("DiRT")
         .join("hardwaresettings")
